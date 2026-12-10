@@ -209,17 +209,9 @@ async fn run(
             Command::Send { thread, text, file } => {
                 let timestamp = now().max(last_send.saturating_add(1));
                 last_send = timestamp;
-                let result = match timeout(
-                    Duration::from_secs(90),
-                    send(&mut client, &thread, text, file, timestamp),
-                )
-                .await
-                {
-                    Ok(result) => result.map_err(|error| error.to_string()),
-                    Err(_) => {
-                        Err("Sending timed out. Check the conversation before retrying.".into())
-                    }
-                };
+                let result = send(&mut client, &thread, text, file, timestamp)
+                    .await
+                    .map_err(|error| error.to_string());
                 let refresh = result.is_ok();
                 emit(events, Event::Sent(thread.clone(), result));
                 if refresh {
@@ -620,7 +612,7 @@ async fn send(
     text: String,
     file: Option<PathBuf>,
     timestamp: u64,
-) -> Result<()> {
+) -> Result<Option<&'static str>> {
     if client.store().is_blocked(thread).await? {
         bail!("This conversation is blocked.");
     }
@@ -668,17 +660,36 @@ async fn send(
             length: contents.len(),
             ..Default::default()
         };
-        message
-            .attachments
-            .push(client.upload_attachment(spec, contents).await??);
+        let attachment = timeout(
+            Duration::from_secs(90),
+            client.upload_attachment(spec, contents),
+        )
+        .await
+        .context("The attachment upload timed out before sending")???;
+        message.attachments.push(attachment);
     }
 
-    match thread {
+    let result = match thread {
         Thread::Contact(id) => client.send_message(*id, message, timestamp).await,
         Thread::Group(key) => client.send_message_to_group(key, message, timestamp).await,
+    };
+    send_status(result)
+}
+
+fn send_status<T>(
+    result: Result<T, presage::Error<presage_store_sqlite::SqliteStoreError>>,
+) -> Result<Option<&'static str>> {
+    match result {
+        Ok(_) => Ok(None),
+        Err(presage::Error::SentWithoutLocalHistory) => Ok(Some(
+            "Sent. The message could not be saved to local history.",
+        )),
+        Err(presage::Error::PartialGroupSend) => Ok(Some(
+            "Sent to some group members. Signal could not confirm every recipient.",
+        )),
+        Err(error) => Err(error)
+            .context("Signal couldn't confirm the send. Check your phone before retrying."),
     }
-    .context("Signal couldn't confirm the send")?;
-    Ok(())
 }
 
 async fn download(
@@ -731,6 +742,22 @@ mod tests {
     use super::*;
     use presage::libsignal_service::{content::Metadata, prelude::Uuid, protocol::DeviceId};
     use zeroize::Zeroizing;
+
+    #[test]
+    fn an_accepted_send_stays_successful_when_follow_up_work_fails() {
+        assert_eq!(send_status::<()>(Ok(())).unwrap(), None);
+        assert!(
+            send_status::<()>(Err(presage::Error::SentWithoutLocalHistory))
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            send_status::<()>(Err(presage::Error::PartialGroupSend))
+                .unwrap()
+                .is_some()
+        );
+        assert!(send_status::<()>(Err(presage::Error::UnknownRecipient)).is_err());
+    }
 
     #[tokio::test]
     async fn contact_sync_imports_a_name_without_overwriting_an_identity_pin() -> Result<()> {

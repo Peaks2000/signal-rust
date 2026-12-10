@@ -4,9 +4,15 @@ mod model;
 mod service;
 mod ui;
 
-use std::process::ExitCode;
+use std::{
+    cell::{Cell, RefCell},
+    process::ExitCode,
+    rc::Rc,
+};
 
 use gtk::{gio, glib, prelude::*};
+
+const APP_ID: &str = "io.github.Peaks2000.SignalRust";
 
 fn main() -> ExitCode {
     match std::env::args().skip(1).collect::<Vec<_>>().as_slice() {
@@ -29,30 +35,37 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     }
-    let worker = match service::Worker::start() {
-        Ok(worker) => worker,
-        Err(error) => {
-            eprintln!("Couldn't start Signal Rust: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    let commands = worker.commands.clone();
-    let events = worker.events.clone();
+    let app = gtk::Application::new(Some(APP_ID), gio::ApplicationFlags::empty());
+    let worker = Rc::new(RefCell::new(None));
+    let failed = Rc::new(Cell::new(false));
+    let running_worker = worker.clone();
+    let startup_failed = failed.clone();
 
-    let app = gtk::Application::new(
-        Some("io.github.Peaks2000.SignalRust"),
-        gio::ApplicationFlags::NON_UNIQUE,
-    );
     app.connect_activate(move |app| {
         if let Some(window) = app.active_window() {
             window.present();
             return;
         }
-        ui::build(app, commands.clone(), events.clone());
+        let service = match service::Worker::start() {
+            Ok(service) => service,
+            Err(error) => {
+                eprintln!("Couldn't start Signal Rust: {error}");
+                startup_failed.set(true);
+                app.quit();
+                return;
+            }
+        };
+        let commands = service.commands.clone();
+        let events = service.events.clone();
+        running_worker.replace(Some(service));
+        ui::build(app, commands, events);
     });
+
     let result = app.run_with_args(&["signal-rust"]);
-    worker.stop();
-    if result == glib::ExitCode::SUCCESS {
+    if let Some(service) = worker.take() {
+        service.stop();
+    }
+    if !failed.get() && result == glib::ExitCode::SUCCESS {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

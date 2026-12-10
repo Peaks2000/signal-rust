@@ -1,4 +1,4 @@
-use std::{collections::HashSet, time::SystemTime};
+use std::{collections::HashSet, time::{Duration, SystemTime}};
 
 use chrono::prelude::*;
 use libsignal_core::{curve::CurveError, InvalidDeviceId};
@@ -61,6 +61,19 @@ pub struct SendMessageResponse {
 }
 
 pub type SendMessageResult = Result<SentMessage, MessageSenderError>;
+
+const DELIVERY_TIMEOUT: Duration = Duration::from_secs(60);
+const TRANSCRIPT_TIMEOUT: Duration = Duration::from_secs(4);
+
+async fn finish_delivery(
+    send: impl std::future::Future<Output = SendMessageResult>,
+) -> SendMessageResult {
+    match tokio::time::timeout(DELIVERY_TIMEOUT, send).await {
+        Ok(result) => result,
+        Err(_) => Err(ServiceError::Timeout { reason: "message delivery deadline" }.into()),
+    }
+}
+
 
 #[derive(Debug, Clone)]
 pub struct SentMessage {
@@ -369,27 +382,15 @@ where
             matches!(content_body, ContentBody::SynchronizeMessage(..));
         let is_multi_device = self.is_multi_device().await;
 
-        // only send a sync message when sending to self and skip the rest of the process
-        if message_to_self && is_multi_device && !sync_message {
+        // For Note to Self, the transcript is the delivery.
+        if message_to_self && !sync_message {
             debug!("sending note to self");
-            if let Some(sync_message) = self
-                .create_multi_device_sent_transcript_content(
-                    Some(recipient),
-                    content_body,
-                    timestamp,
-                    None,
-                )
-            {
-                return self
-                    .try_send_message(
-                        *recipient,
-                        None,
-                        &sync_message,
-                        timestamp,
-                        include_pni_signature,
-                        online,
-                    )
-                    .await;
+            if let Some(sync_message) = self.create_multi_device_sent_transcript_content(
+                Some(recipient), content_body, timestamp, None,
+            ) {
+                return finish_delivery(self.try_send_message(
+                    *recipient, None, &sync_message, timestamp, include_pni_signature, online,
+                )).await;
             } else {
                 error!("could not create sync message from message to self");
                 return SendMessageResult::Err(
@@ -403,47 +404,23 @@ where
             unidentified_access.take();
         }
 
-        // try to send the original message to all the recipient's devices
-        let result = self
-            .try_send_message(
-                *recipient,
-                unidentified_access,
-                &content_body,
-                timestamp,
-                include_pni_signature,
-                online,
-            )
-            .await;
+        let result = finish_delivery(self.try_send_message(
+            *recipient,
+            unidentified_access,
+            &content_body,
+            timestamp,
+            include_pni_signature,
+            online,
+        )).await;
 
-        let needs_sync = match &result {
-            Ok(SentMessage { needs_sync, .. }) => *needs_sync,
-            _ => false,
-        };
-
-        if needs_sync || is_multi_device {
-            let sync_body = if sync_message {
-                Some(content_body)
-            } else {
-                // Only some ContentBody types are syncable to self,
-                // not getting a content body to sync is not an error.
-                self.create_multi_device_sent_transcript_content(
-                    Some(recipient),
-                    content_body,
-                    timestamp,
-                    Some(&result),
-                )
-            };
-            if let Some(body) = sync_body {
-                debug!("sending multi-device sync message");
-                self.try_send_message(
-                    self.local_aci.into(),
-                    None,
-                    &body,
-                    timestamp,
-                    false,
-                    false,
-                )
-                .await?;
+        // An accepted message stays accepted if the copy to our other devices fails.
+        if !sync_message
+            && result.as_ref().is_ok_and(|sent| sent.needs_sync || is_multi_device)
+        {
+            if let Some(body) = self.create_multi_device_sent_transcript_content(
+                Some(recipient), content_body, timestamp, Some(&result),
+            ) {
+                self.sync_sent_transcript(&body, timestamp).await;
             }
         }
 
@@ -475,16 +452,10 @@ where
         for (recipient, unidentified_access, include_pni_signature) in
             recipients.as_ref()
         {
-            let result = self
-                .try_send_message(
-                    *recipient,
-                    unidentified_access.as_ref(),
-                    &content_body,
-                    timestamp,
-                    *include_pni_signature,
-                    online,
-                )
-                .await;
+            let result = finish_delivery(self.try_send_message(
+                *recipient, unidentified_access.as_ref(), &content_body, timestamp,
+                *include_pni_signature, online,
+            )).await;
 
             match result {
                 Ok(SentMessage { needs_sync, .. }) if needs_sync => {
@@ -497,7 +468,9 @@ where
         }
 
         // we only need to send a synchronization message once
-        if needs_sync_in_results || self.is_multi_device().await {
+        if results.iter().any(Result::is_ok)
+            && (needs_sync_in_results || self.is_multi_device().await)
+        {
             if let Some(sync_message) = self
                 .create_multi_device_sent_transcript_content(
                     None,
@@ -506,25 +479,22 @@ where
                     &results,
                 )
             {
-                // Note: the result of sending a sync message is not included in results
-                // See Signal Android `SignalServiceMessageSender.java:2817`
-                if let Err(error) = self
-                    .try_send_message(
-                        self.local_aci.into(),
-                        None,
-                        &sync_message,
-                        timestamp,
-                        false, // XXX: maybe the sync device does want a PNI signature?
-                        false,
-                    )
-                    .await
-                {
-                    error!(%error, "failed to send a synchronization message");
-                }
+                self.sync_sent_transcript(&sync_message, timestamp).await;
             }
         }
 
         results
+    }
+
+    async fn sync_sent_transcript(&mut self, body: &ContentBody, timestamp: u64) {
+        let request = self.try_send_message(
+            self.local_aci.into(), None, body, timestamp, false, false,
+        );
+        match tokio::time::timeout(TRANSCRIPT_TIMEOUT, request).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(_)) => warn!("Signal accepted the message, but a sent transcript could not be synced"),
+            Err(_) => warn!("Signal accepted the message, but syncing the sent transcript timed out"),
+        }
     }
 
     /// Send a sender-key retry receipt

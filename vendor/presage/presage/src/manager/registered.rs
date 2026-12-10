@@ -19,7 +19,7 @@ use libsignal_service::{
     encrypt_device_name,
     groups_v2::{decrypt_group, GroupsManager, InMemoryCredentialsCache},
     messagepipe::{Incoming, MessagePipe, ServiceCredentials},
-    prelude::{phonenumber::PhoneNumber, MessageSenderError, ProtobufMessage, ServiceError, Uuid},
+    prelude::{phonenumber::PhoneNumber, ProtobufMessage, ServiceError, Uuid},
     profile_cipher::ProfileCipher,
     proto::{
         data_message::Delete,
@@ -1359,14 +1359,7 @@ impl<S: Store> Manager<S, Registered> {
             body: content_body,
         };
 
-        let mut identified_websocket = self.identified_websocket(false).await?;
-        save_message(
-            &mut self.store,
-            &mut identified_websocket,
-            content.clone(),
-            Some(thread),
-        )
-        .await?;
+        self.save_confirmed_message(&thread, &content).await?;
 
         Ok(content)
     }
@@ -1512,20 +1505,13 @@ impl<S: Store> Manager<S, Registered> {
             .send_message_to_group(recipients, content_body.clone(), timestamp, online_only)
             .await;
 
-        // TODO: Handle the NotFound error in the future by removing all sessions to this UUID and marking it as unregistered, not sending any messages to this contact anymore.
-        results
-            .into_iter()
-            .find(|res| match res {
-                Ok(_) => false,
-                // Ignore any NotFound errors, those mean that e.g. some contact in a group deleted his account.
-                Err(MessageSenderError::NotFound { service_id }) => {
-                    debug!(service_id = %service_id.service_id_string(), "recipient not found, skipping sent message result");
-                    false
-                }
-                // return first error if any
-                Err(_) => true,
-            })
-            .transpose()?;
+        let accepted = results.iter().any(Result::is_ok);
+        let failed = results.iter().any(Result::is_err);
+        if failed && !accepted {
+            if let Some(error) = results.into_iter().find_map(Result::err) {
+                return Err(error.into());
+            }
+        }
 
         if let (Some(body), Some(data_message)) = (full_body, data_message_mut(&mut content_body)) {
             data_message.body = Some(body);
@@ -1548,16 +1534,35 @@ impl<S: Store> Manager<S, Registered> {
             body: content_body,
         };
 
-        let mut identified_websocket = self.identified_websocket(false).await?;
-        save_message(
-            &mut self.store,
-            &mut identified_websocket,
-            content.clone(),
-            Some(thread),
-        )
-        .await?;
+        self.save_confirmed_message(&thread, &content).await?;
+
+        if failed {
+            return Err(Error::PartialGroupSend);
+        }
 
         Ok(content)
+    }
+
+    async fn save_confirmed_message(&mut self, thread: &Thread, content: &Content) -> Result<(), Error<S::Error>> {
+        // Ordinary outgoing data already has its final thread. Saving it should
+        // not depend on opening another authenticated WebSocket.
+        if let ContentBody::DataMessage(message) = &content.body {
+            if message.delete.is_none() && message.story_context.is_none() {
+                if matches!(thread, Thread::Contact(_)) {
+                    self.store.update_expire_timer(
+                        thread, message.expire_timer(), message.expire_timer_version.unwrap_or(1),
+                    ).await.map_err(|_| Error::SentWithoutLocalHistory)?;
+                }
+                return self.store.save_message(thread, content.clone()).await
+                    .map_err(|_| Error::SentWithoutLocalHistory);
+            }
+        }
+        let Ok(mut socket) = self.identified_websocket(false).await else {
+            return Err(Error::SentWithoutLocalHistory);
+        };
+        save_message(&mut self.store, &mut socket, content.clone(), Some(thread.clone()))
+            .await
+            .map_err(|_| Error::SentWithoutLocalHistory)
     }
 
     async fn attach_long_text(

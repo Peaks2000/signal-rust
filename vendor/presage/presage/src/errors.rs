@@ -37,6 +37,10 @@ pub enum Error<S: std::error::Error> {
     ProfileManagerError(#[from] libsignal_service::ProfileManagerError),
     #[error("libsignal-service sending error: {0}")]
     MessageSenderError(Box<MessageSenderError>),
+    #[error("Signal accepted the send, but the local history could not be updated")]
+    SentWithoutLocalHistory,
+    #[error("Signal accepted the send for only some group members")]
+    PartialGroupSend,
     #[error("this client is already registered with Signal")]
     AlreadyRegisteredError,
     #[error("this client is not yet registered, please register or link as a secondary device")]

@@ -1,6 +1,6 @@
 [package]
 name = "signal-rust"
-version = "8.37.0+rust.1"
+version = "8.37.0+rust.2"
 edition = "2024"
 license = "AGPL-3.0-only"
 description = "An unofficial native Signal client for Linux"
@@ -26,6 +26,7 @@ toml = "1"
 tempfile = "3"
 
 [patch.crates-io]
+postcard = { path = "vendor/postcard" }
 libsqlite3-sys = { git = "https://github.com/whisperfish/rusqlite", rev = "2a42b3354c9194700d08aa070f70a131a470e7dc" }
 boring = { git = "https://github.com/signalapp/boring", tag = "signal-v5.4.0" }
 boring-sys = { git = "https://github.com/signalapp/boring", tag = "signal-v5.4.0" }

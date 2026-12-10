@@ -22,14 +22,10 @@ cargo build --release --locked
 ./target/release/signal-rust --version
 ```
 
-For a user-local GNOME launcher, install the binary, desktop entry, and icon. The executable directory must be on the desktop session’s `PATH`.
+For GNOME, use the local installer after building. It registers the launcher and Signal icon under your user account. Install `desktop-file-utils` first and ensure `~/.local/bin` is on the desktop session's `PATH`.
 
 ```sh
-install -Dm755 target/release/signal-rust "$HOME/.local/bin/signal-rust"
-install -Dm644 packaging/io.github.Peaks2000.SignalRust.desktop \
-  "${XDG_DATA_HOME:-$HOME/.local/share}/applications/io.github.Peaks2000.SignalRust.desktop"
-install -Dm644 assets/signal.png \
-  "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps/io.github.Peaks2000.SignalRust.png"
+./packaging/install-local.sh
 ```
 
 ## Upstream updates
@@ -43,3 +39,5 @@ The project is licensed under [AGPL-3.0-only](LICENSE). Signal’s logo identifi
 ## Current coverage
 
 The client has direct and group messaging, Note to Self, local conversation filtering, contact lookup, and a recent-message timeline. Calls, phone-history transfer, official Desktop data import, safety-number management, and full handling of disappearing messages, reactions, stickers, and stories remain outside this release. Timed and view-once message contents are excluded from local storage. Contacts sync preserves existing recipient identity pins when a record supplies a different key. For background on the initial security review, see [Security review](SECURITY-REVIEW.md).
+
+Please use [private vulnerability reporting](https://github.com/Peaks2000/signal-rust/security/advisories/new) for suspected security issues.

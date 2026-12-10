@@ -65,7 +65,7 @@ pub enum Event {
     Changed(Option<Thread>),
     Found(Conversation),
     FindFailed(String),
-    Sent(Thread, Result<(), String>),
+    Sent(Thread, Result<Option<&'static str>, String>),
     Notice(String),
     Fatal(String),
 }

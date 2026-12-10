@@ -99,7 +99,7 @@ pub fn build(app: &gtk::Application, commands: Sender<Command>, events: Receiver
         .height_request(535)
         .build();
     window.add_css_class("signal-rust");
-    window.set_icon_name(Some("io.github.Peaks2000.SignalRust"));
+    window.set_icon_name(Some(crate::APP_ID));
     let titlebar = gtk::HeaderBar::new();
     titlebar.set_title_widget(Some(&label("Signal Rust", &["app-name"])));
     let sync_contacts = icon("view-refresh-symbolic", "Sync contacts");
@@ -671,8 +671,10 @@ impl Ui {
                 } else {
                     self.update_compose();
                 }
-                if let Err(reason) = result {
-                    self.flash(&reason);
+                match result {
+                    Ok(Some(warning)) => self.flash(warning),
+                    Err(reason) => self.flash(&reason),
+                    Ok(None) => self.notice.set_visible(false),
                 }
             }
             Event::Notice(notice) => self.flash(&notice),
