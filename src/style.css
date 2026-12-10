@@ -1,0 +1,67 @@
+/* Signal Desktop palette adapted from stylesheets/_variables.scss and ts/axo/_tailwind-theme/colors.css. */
+window.signal-rust {
+  background: #121212;
+  color: #f6f6f6;
+  font-family: "Inter", "Cantarell", sans-serif;
+  font-size: 14px;
+}
+headerbar {
+  background: #121212;
+  color: #f6f6f6;
+  box-shadow: none;
+  border-bottom: 1px solid #303030;
+}
+headerbar button, button.quiet {
+  background: transparent;
+  color: #ededed;
+  box-shadow: none;
+  border: 1px solid transparent;
+}
+headerbar button:hover, button.quiet:hover, button.icon:hover {
+  background: #343434;
+}
+button { font-weight: 600; border-radius: 9px; }
+button.icon { background: #2e2e2e; color: #e9e9e9; border: none; box-shadow: none; min-width: 34px; min-height: 34px; }
+button.primary { background: #2c6bed; color: #ffffff; border: 1px solid transparent; box-shadow: none; min-height: 35px; }
+button.primary:hover { background: #1851b4; }
+button.primary:disabled, button.icon:disabled { opacity: .45; }
+button:focus-visible, entry:focus-visible, textview:focus-visible, row:focus-visible { outline: 2px solid #2c6bed; }
+label.app-name { font-weight: 750; font-size: 15px; }
+label.title { font-size: 25px; font-weight: 750; letter-spacing: -.5px; }
+label.chat-title { font-size: 16px; font-weight: 750; }
+label.muted { color: #b9b9b9; }
+label.small { font-size: 12px; }
+label.notice { background: #343434; color: #f0f0f0; padding: 8px 16px; border-radius: 8px; }
+label.status { color: #c6c6c6; }
+.sidebar { background: #1e1e1e; border-right: 1px solid #303030; }
+.sidebar-heading { margin: 19px 16px 13px; }
+.chat-search { margin: 0 15px 12px; background: #2e2e2e; color: #f0f0f0; border-radius: 9px; border: 1px solid #343434; padding: 2px 7px; }
+.conversations { background: transparent; }
+.conversations row { margin: 1px 8px; border-radius: 10px; padding: 11px 10px; color: #f6f6f6; }
+.conversations row:hover { background: #2e2e2e; }
+.conversations row:selected { background: #3b3b3b; }
+label.avatar { background: #303b67; color: #dbe3ff; border-radius: 999px; font-size: 13px; font-weight: 750; }
+label.avatar.tone-1 { background: #294a43; color: #c0f5df; }
+label.avatar.tone-2 { background: #4a3454; color: #f1d5fa; }
+label.avatar.tone-3 { background: #4f3e31; color: #fae3c6; }
+label.avatar.tone-4 { background: #263d57; color: #d4e8ff; }
+label.avatar.tone-5 { background: #44405b; color: #e7dffc; }
+.sidebar-footer { border-top: 1px solid #303030; padding: 11px 14px; }
+.chat-head { border-bottom: 1px solid #303030; padding: 12px 21px; }
+.timeline { padding: 16px 22px 24px; }
+label.day { background: #262626; color: #c6c6c6; border-radius: 999px; padding: 4px 12px; font-size: 11px; margin: 12px 0 9px; }
+.bubble { background: #262626; color: #f6f6f6; border-radius: 13px 13px 13px 4px; padding: 9px 12px 6px; }
+.bubble.outgoing { background: #2c6bed; border-radius: 13px 13px 4px 13px; }
+.bubble label.time { color: #e9e9e9; font-size: 10px; }
+.bubble label.author { color: #abc4f8; font-weight: 750; font-size: 12px; }
+.bubble button { color: #e7edff; background: #192035; border: 1px solid #556388; box-shadow: none; }
+.compose { border-top: 1px solid #303030; background: #191919; padding: 13px 18px; }
+.compose-field { background: #262626; border: 1px solid #3b3b3b; border-radius: 9px; }
+.compose-field textview, .compose-field text { background: #262626; color: #f6f6f6; }
+.compose-field:focus-within { border-color: #2c6bed; }
+.auth-card { background: #191919; border: 1px solid #343434; border-radius: 16px; padding: 24px 28px; }
+.auth-card entry { background: #262626; color: #f6f6f6; border: 1px solid #545454; border-radius: 8px; }
+
+label.sidebar-title { font-size: 19px; font-weight: 750; }
+.chat-head { background: #191919; }
+.bubble.outgoing label { color: white; }

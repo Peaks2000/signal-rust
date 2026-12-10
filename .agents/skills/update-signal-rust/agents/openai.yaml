@@ -1,0 +1,4 @@
+interface:
+  display_name: "Update Signal Rust"
+  short_description: "Track Signal releases and carry over fixes"
+  default_prompt: "Use $update-signal-rust to apply the latest relevant Signal Desktop and libsignal fixes."

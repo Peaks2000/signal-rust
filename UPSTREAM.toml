@@ -1,0 +1,16 @@
+# Signal Desktop stable behavior and asset reference.
+[desktop]
+tag = "v8.37.0"
+rev = "e94e95ec9507b91625ef7ea211331042af35ad6d"
+manifest_libsignal = "0.108.0"
+manifest_ringrtc = "2.75.0"
+
+# Rust code actually linked into Signal Rust. Keep these fields in sync with Cargo.lock.
+[libsignal]
+tag = "v0.109.3"
+rev = "ed4fb2a9f2d5b531db2bc16ecf047533aad185f1"
+reason = "Tracks the newer official Rust release, including reduced identity-key logging."
+
+[vendors]
+presage = "529da9b18d96e3b7880bf66db45fa460d546dde3"
+libsignal_service_rs = "bd40cb49a66c770c27f9f41fd3df029d068de025"

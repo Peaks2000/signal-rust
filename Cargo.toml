@@ -1,0 +1,43 @@
+[package]
+name = "signal-rust"
+version = "8.37.0+rust.1"
+edition = "2024"
+license = "AGPL-3.0-only"
+description = "An unofficial native Signal client for Linux"
+
+[dependencies]
+anyhow = "1"
+async-channel = "2"
+chrono = "0.4"
+fs2 = "0.4"
+futures = "0.3"
+gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }
+mime_guess = "2"
+presage = { path = "vendor/presage/presage" }
+presage-store-sqlite = { path = "vendor/presage/presage-store-sqlite", features = ["cdsi"] }
+qrcode = { version = "0.14", default-features = false }
+tokio = { version = "1", features = ["rt", "time", "macros", "sync", "fs", "io-util"] }
+zeroize = "1"
+
+[build-dependencies]
+toml = "1"
+
+[dev-dependencies]
+tempfile = "3"
+
+[patch.crates-io]
+libsqlite3-sys = { git = "https://github.com/whisperfish/rusqlite", rev = "2a42b3354c9194700d08aa070f70a131a470e7dc" }
+boring = { git = "https://github.com/signalapp/boring", tag = "signal-v5.4.0" }
+boring-sys = { git = "https://github.com/signalapp/boring", tag = "signal-v5.4.0" }
+
+[patch."https://github.com/whisperfish/libsignal-service-rs"]
+libsignal-service = { path = "vendor/libsignal-service" }
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.libcrux-ml-kem]
+opt-level = 3
+
+[profile.release]
+strip = "debuginfo"

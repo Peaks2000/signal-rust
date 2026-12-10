@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Signal Rust
+Comment=Unofficial native desktop client for Signal
+Exec=signal-rust
+Icon=io.github.Peaks2000.SignalRust
+StartupWMClass=io.github.Peaks2000.SignalRust
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+StartupNotify=true
